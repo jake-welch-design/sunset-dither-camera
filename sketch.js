@@ -57,14 +57,19 @@ function setup() {
     container.style.boxSizing = 'border-box';
   }
   
-  video = createCapture({
-    audio: false,
-    video: {
-      facingMode: {
-        exact: cameraFacingMode
+  // Initialize video capture
+  if (isMobile) {
+    video = createCapture({
+      audio: false,
+      video: {
+        facingMode: {
+          exact: cameraFacingMode
+        }
       }
-    }
-  });
+    });
+  } else {
+    video = createCapture(VIDEO);
+  }
   video.hide();
   
   const shutterButton = document.getElementById('shutter-button');
@@ -98,7 +103,7 @@ function captureImage() {
 }
 
 function flipCamera() {
-  // Toggle between front and back camera
+  // Toggle between front and back camera (mobile only)
   if (cameraFacingMode === 'user') {
     cameraFacingMode = 'environment';
   } else {
