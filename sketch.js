@@ -18,6 +18,7 @@ let flashAlpha = 0;
 let currentCanvasWidth = 600;
 let currentCanvasHeight = 800;
 let needsResize = false;
+let cameraFacingMode = 'user'; // 'user' for front, 'environment' for back
 
 function setup() {
   const isMobile = window.innerWidth <= 600;
@@ -56,11 +57,14 @@ function setup() {
     container.style.boxSizing = 'border-box';
   }
   
-  video = createCapture(VIDEO);
+  video = createCapture(VIDEO, { facingMode: cameraFacingMode });
   video.hide();
   
   const shutterButton = document.getElementById('shutter-button');
   shutterButton.addEventListener('click', captureImage);
+  
+  const flipButton = document.getElementById('flip-button');
+  flipButton.addEventListener('click', flipCamera);
   
   // Setup size slider
   const sizeSlider = document.getElementById('size-slider');
@@ -84,6 +88,21 @@ function setup() {
 function captureImage() {
   saveCanvas('sunset-dither-' + Date.now(), 'png');
   flashAlpha = 255;
+}
+
+function flipCamera() {
+  // Toggle between front and back camera
+  if (cameraFacingMode === 'user') {
+    cameraFacingMode = 'environment';
+  } else {
+    cameraFacingMode = 'user';
+  }
+  
+  // Stop current video and create new one with new camera
+  video.remove();
+  video = createCapture(VIDEO, { facingMode: cameraFacingMode });
+  video.size(640, 480);
+  video.hide();
 }
 
 function draw() {
