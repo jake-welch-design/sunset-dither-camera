@@ -57,7 +57,14 @@ function setup() {
     container.style.boxSizing = 'border-box';
   }
   
-  video = createCapture(VIDEO, { facingMode: cameraFacingMode });
+  video = createCapture({
+    audio: false,
+    video: {
+      facingMode: {
+        exact: cameraFacingMode
+      }
+    }
+  });
   video.hide();
   
   const shutterButton = document.getElementById('shutter-button');
@@ -100,8 +107,14 @@ function flipCamera() {
   
   // Stop current video and create new one with new camera
   video.remove();
-  video = createCapture(VIDEO, { facingMode: cameraFacingMode });
-  video.size(640, 480);
+  video = createCapture({
+    audio: false,
+    video: {
+      facingMode: {
+        exact: cameraFacingMode
+      }
+    }
+  });
   video.hide();
 }
 
