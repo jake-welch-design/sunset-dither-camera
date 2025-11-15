@@ -105,8 +105,13 @@ function flipCamera() {
     cameraFacingMode = 'user';
   }
   
-  // Stop current video and create new one with new camera
+  // Stop current video stream properly
+  if (video && video.elt && video.elt.srcObject) {
+    video.elt.srcObject.getTracks().forEach(track => track.stop());
+  }
   video.remove();
+  
+  // Create new capture with new facing mode
   video = createCapture({
     audio: false,
     video: {
