@@ -5,6 +5,9 @@ body {
   height: 100%;
   width: 100%;
   background: black;
+  overflow: hidden;
+  position: fixed;
+  touch-action: none;
 }
 
 canvas {
