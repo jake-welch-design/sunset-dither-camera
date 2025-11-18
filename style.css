@@ -30,24 +30,25 @@ a {
   color: #9ba5ae;
 }
 
-#size-slider {
+#controls-container {
   position: fixed;
   top: 30px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   z-index: 999;
+}
+
+#size-slider {
   pointer-events: auto;
 }
 
 #resolution-display {
-  position: fixed;
-  top: 80px;
-  left: 50%;
-  transform: translateX(-50%);
   color: #dcb697;
   font-family: monospace;
   font-size: 8px;
-  z-index: 999;
   pointer-events: none;
 }
 
