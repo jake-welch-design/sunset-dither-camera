@@ -73,6 +73,11 @@ function setup() {
 async function captureImage() {
   flashAlpha = 255;
   
+  // Freeze the video frame
+  if (video && video.elt) {
+    video.elt.pause();
+  }
+  
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -94,6 +99,10 @@ async function captureImage() {
           files: [file],
           title: 'Sunset Dither Photo'
         });
+        // Resume video after share completes
+        if (video && video.elt) {
+          video.elt.play();
+        }
         return;
       }
     } catch (err) {
@@ -102,10 +111,17 @@ async function captureImage() {
         console.log('Share failed, falling back to download:', err);
       }
     }
+    // Resume video if share was cancelled or failed
+    if (video && video.elt) {
+      video.elt.play();
+    }
   }
   
-  // Fallback: standard download
+  // Fallback: standard download (resume immediately on desktop)
   saveCanvas(filename.replace('.png', ''), 'png');
+  if (video && video.elt) {
+    video.elt.play();
+  }
 }
 
 async function initializeCamerasWithEnumeration() {
@@ -162,9 +178,11 @@ async function initializeCamerasWithEnumeration() {
     // Build lens selector UI
     buildLensSelector();
     
-    // Start with the first available camera
+    // Start with the wide (1×) camera by default
     if (availableCameras.length > 0) {
-      switchToCamera(0);
+      // Find the index of the wide camera (1×)
+      const wideIndex = availableCameras.findIndex(c => c.deviceId === wideCamera?.deviceId);
+      switchToCamera(wideIndex !== -1 ? wideIndex : 0);
     } else {
       // Fallback to basic capture
       video = createCapture({
