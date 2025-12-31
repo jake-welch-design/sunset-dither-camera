@@ -70,7 +70,9 @@ function setup() {
   flipButton.addEventListener('click', flipCamera);
 }
 
-function captureImage() {
+async function captureImage() {
+  flashAlpha = 255;
+  
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -78,10 +80,32 @@ function captureImage() {
   const hours = String(now.getHours()).padStart(2, '0');
   const minutes = String(now.getMinutes()).padStart(2, '0');
   const seconds = String(now.getSeconds()).padStart(2, '0');
-  const filename = `${year}-${month}-${day}_img${hours}${minutes}${seconds}`;
+  const filename = `${year}-${month}-${day}_img${hours}${minutes}${seconds}.png`;
   
-  saveCanvas(filename, 'png');
-  flashAlpha = 255;
+  // On mobile, try to use Web Share API for easy save to camera roll
+  if (isMobile && navigator.canShare) {
+    try {
+      const canvas = document.querySelector('canvas');
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const file = new File([blob], filename, { type: 'image/png' });
+      
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'Sunset Dither Photo'
+        });
+        return;
+      }
+    } catch (err) {
+      // User cancelled share or share failed, fall back to download
+      if (err.name !== 'AbortError') {
+        console.log('Share failed, falling back to download:', err);
+      }
+    }
+  }
+  
+  // Fallback: standard download
+  saveCanvas(filename.replace('.png', ''), 'png');
 }
 
 async function initializeCamerasWithEnumeration() {
@@ -148,41 +172,71 @@ function buildLensSelector() {
   const container = document.getElementById('lens-selector');
   container.innerHTML = '';
   
-  if (availableCameras.length <= 1) {
+  // Only show selector for back cameras with multiple lenses
+  if (cameraFacingMode !== 'environment' || availableCameras.length <= 1) {
+    container.style.display = 'none';
+    return;
+  }
+  
+  // Identify cameras by type
+  let ultraWide = null;
+  let wide = null;
+  let telephoto = null;
+  
+  availableCameras.forEach((camera, index) => {
+    const label = camera.label.toLowerCase();
+    if (label.includes('ultra') || label.includes('0.5')) {
+      ultraWide = { camera, index };
+    } else if (label.includes('telephoto') || label.includes('3x') || label.includes('zoom')) {
+      telephoto = { camera, index };
+    } else if (label.includes('wide') || label.includes('back')) {
+      wide = { camera, index };
+    }
+  });
+  
+  // Fallback: assume order is Ultra Wide, Wide, Telephoto
+  if (!ultraWide && !wide && !telephoto && availableCameras.length >= 2) {
+    if (availableCameras.length === 3) {
+      ultraWide = { camera: availableCameras[0], index: 0 };
+      wide = { camera: availableCameras[1], index: 1 };
+      telephoto = { camera: availableCameras[2], index: 2 };
+    } else if (availableCameras.length === 2) {
+      wide = { camera: availableCameras[0], index: 0 };
+      telephoto = { camera: availableCameras[1], index: 1 };
+    }
+  }
+  
+  // Build exactly 3 buttons: 0.5×, 1×, 3×
+  const lensOptions = [
+    { label: '0.5×', data: ultraWide },
+    { label: '1×', data: wide },
+    { label: '3×', data: telephoto }
+  ];
+  
+  // Only show if we have at least 2 identified lenses
+  const availableLenses = lensOptions.filter(l => l.data !== null);
+  if (availableLenses.length <= 1) {
     container.style.display = 'none';
     return;
   }
   
   container.style.display = 'flex';
   
-  availableCameras.forEach((camera, index) => {
+  lensOptions.forEach(lens => {
     const btn = document.createElement('button');
-    btn.className = 'lens-btn' + (index === currentCameraIndex ? ' active' : '');
+    btn.className = 'lens-btn';
+    if (lens.data && lens.data.index === currentCameraIndex) {
+      btn.classList.add('active');
+    }
+    if (!lens.data) {
+      btn.classList.add('disabled');
+    }
+    btn.textContent = lens.label;
     
-    // Try to parse zoom level from label
-    const label = camera.label.toLowerCase();
-    let displayText = (index + 1).toString();
-    
-    if (label.includes('ultra') || label.includes('0.5')) {
-      displayText = '0.5×';
-    } else if (label.includes('telephoto') || label.includes('3x') || label.includes('zoom')) {
-      displayText = '3×';
-    } else if (label.includes('wide') && !label.includes('ultra')) {
-      displayText = '1×';
-    } else if (label.includes('2x')) {
-      displayText = '2×';
-    } else {
-      // For unlabeled cameras, try to infer from order
-      // iPhone typically orders: Ultra Wide, Wide, Telephoto
-      if (availableCameras.length === 3) {
-        displayText = ['0.5×', '1×', '3×'][index];
-      } else if (availableCameras.length === 2) {
-        displayText = ['1×', '3×'][index];
-      }
+    if (lens.data) {
+      btn.addEventListener('click', () => switchToCamera(lens.data.index));
     }
     
-    btn.textContent = displayText;
-    btn.addEventListener('click', () => switchToCamera(index));
     container.appendChild(btn);
   });
 }

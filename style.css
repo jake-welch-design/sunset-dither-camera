@@ -143,3 +143,8 @@ a {
 .lens-btn.active {
   color: #dcb697;
 }
+
+.lens-btn.disabled {
+  color: #3e5879;
+  cursor: default;
+}
