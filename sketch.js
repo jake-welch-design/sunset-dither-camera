@@ -15,13 +15,13 @@ let showDithered = true;
 let pixelSize = 1;
 let flashAlpha = 0;
 let currentPixelDensity = 1;
-let minPixelDensity = 0.1;
-let maxPixelDensity = 1.5;
-let needsResize = false;
 let cameraFacingMode = 'user';
+let availableCameras = [];
+let currentCameraIndex = 0;
+let isMobile = false;
 
 function setup() {
-  const isMobile = window.innerWidth <= 600;
+  isMobile = window.innerWidth <= 600;
   if (isMobile) {
     const canvasWidth = window.innerWidth;
     const canvasHeight = (canvasWidth / 600) * 800; 
@@ -57,39 +57,17 @@ function setup() {
   }
   
   if (isMobile) {
-    video = createCapture({
-      audio: false,
-      video: {
-        facingMode: {
-          exact: cameraFacingMode
-        }
-      }
-    });
+    initializeCamerasWithEnumeration();
   } else {
     video = createCapture(VIDEO);
+    video.hide();
   }
-  video.hide();
   
   const shutterButton = document.getElementById('shutter-button');
   shutterButton.addEventListener('click', captureImage);
   
   const flipButton = document.getElementById('flip-button');
   flipButton.addEventListener('click', flipCamera);
-  
-  const sizeSlider = document.getElementById('size-slider');
-  sizeSlider.min = minPixelDensity;
-  sizeSlider.max = maxPixelDensity;
-  
-  sizeSlider.value = 1;
-  
-  const updateResolution = (e) => {
-    const multiplier = parseFloat(e.target.value);
-    currentPixelDensity = multiplier;
-    needsResize = true;
-  };
-  
-  sizeSlider.addEventListener('input', updateResolution);
-  sizeSlider.addEventListener('change', updateResolution);
 }
 
 function captureImage() {
@@ -106,27 +84,174 @@ function captureImage() {
   flashAlpha = 255;
 }
 
+async function initializeCamerasWithEnumeration() {
+  try {
+    // Request camera permission first to get full device labels
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    stream.getTracks().forEach(track => track.stop());
+    
+    // Now enumerate all video devices
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoDevices = devices.filter(device => device.kind === 'videoinput');
+    
+    // Separate front and back cameras
+    const backCameras = videoDevices.filter(d => 
+      d.label.toLowerCase().includes('back') || 
+      d.label.toLowerCase().includes('rear') ||
+      d.label.toLowerCase().includes('environment')
+    );
+    const frontCameras = videoDevices.filter(d => 
+      d.label.toLowerCase().includes('front') || 
+      d.label.toLowerCase().includes('user') ||
+      d.label.toLowerCase().includes('facetime')
+    );
+    
+    // Default to back cameras, use all if we can't distinguish
+    if (cameraFacingMode === 'environment' || cameraFacingMode === 'user') {
+      availableCameras = cameraFacingMode === 'environment' ? backCameras : frontCameras;
+      if (availableCameras.length === 0) {
+        availableCameras = videoDevices;
+      }
+    }
+    
+    // Store all cameras for flip functionality
+    window.allVideoDevices = videoDevices;
+    window.backCameras = backCameras;
+    window.frontCameras = frontCameras;
+    
+    // Build lens selector UI
+    buildLensSelector();
+    
+    // Start with the first available camera
+    if (availableCameras.length > 0) {
+      switchToCamera(0);
+    } else {
+      // Fallback to basic capture
+      video = createCapture({
+        audio: false,
+        video: { facingMode: cameraFacingMode }
+      });
+      video.hide();
+    }
+  } catch (err) {
+    console.error('Error enumerating cameras:', err);
+    // Fallback to basic capture
+    video = createCapture({
+      audio: false,
+      video: { facingMode: cameraFacingMode }
+    });
+    video.hide();
+  }
+}
+
+function buildLensSelector() {
+  const container = document.getElementById('lens-selector');
+  container.innerHTML = '';
+  
+  if (availableCameras.length <= 1) {
+    container.style.display = 'none';
+    return;
+  }
+  
+  container.style.display = 'flex';
+  
+  availableCameras.forEach((camera, index) => {
+    const btn = document.createElement('button');
+    btn.className = 'lens-btn' + (index === currentCameraIndex ? ' active' : '');
+    
+    // Try to parse zoom level from label
+    const label = camera.label.toLowerCase();
+    let displayText = (index + 1).toString();
+    
+    if (label.includes('ultra') || label.includes('0.5')) {
+      displayText = '0.5×';
+    } else if (label.includes('telephoto') || label.includes('3x') || label.includes('zoom')) {
+      displayText = '3×';
+    } else if (label.includes('wide') && !label.includes('ultra')) {
+      displayText = '1×';
+    } else if (label.includes('2x')) {
+      displayText = '2×';
+    } else {
+      // For unlabeled cameras, try to infer from order
+      // iPhone typically orders: Ultra Wide, Wide, Telephoto
+      if (availableCameras.length === 3) {
+        displayText = ['0.5×', '1×', '3×'][index];
+      } else if (availableCameras.length === 2) {
+        displayText = ['1×', '3×'][index];
+      }
+    }
+    
+    btn.textContent = displayText;
+    btn.addEventListener('click', () => switchToCamera(index));
+    container.appendChild(btn);
+  });
+}
+
+function switchToCamera(index) {
+  if (index < 0 || index >= availableCameras.length) return;
+  
+  currentCameraIndex = index;
+  const camera = availableCameras[index];
+  
+  // Stop current video stream
+  if (video && video.elt && video.elt.srcObject) {
+    video.elt.srcObject.getTracks().forEach(track => track.stop());
+    video.remove();
+  }
+  
+  // Start new camera with specific device ID
+  video = createCapture({
+    audio: false,
+    video: {
+      deviceId: { exact: camera.deviceId }
+    }
+  });
+  video.hide();
+  
+  // Update button states
+  const buttons = document.querySelectorAll('.lens-btn');
+  buttons.forEach((btn, i) => {
+    btn.classList.toggle('active', i === index);
+  });
+}
+
 function flipCamera() {
   if (cameraFacingMode === 'user') {
     cameraFacingMode = 'environment';
+    availableCameras = window.backCameras || [];
   } else {
     cameraFacingMode = 'user';
+    availableCameras = window.frontCameras || [];
   }
+  
+  // Fallback if no categorized cameras
+  if (availableCameras.length === 0) {
+    availableCameras = window.allVideoDevices || [];
+  }
+  
+  currentCameraIndex = 0;
   
   if (video && video.elt && video.elt.srcObject) {
     video.elt.srcObject.getTracks().forEach(track => track.stop());
   }
   video.remove();
   
-  video = createCapture({
-    audio: false,
-    video: {
-      facingMode: {
-        exact: cameraFacingMode
+  // Rebuild lens selector for new facing mode
+  buildLensSelector();
+  
+  if (availableCameras.length > 0) {
+    switchToCamera(0);
+  } else {
+    video = createCapture({
+      audio: false,
+      video: {
+        facingMode: {
+          exact: cameraFacingMode
+        }
       }
-    }
-  });
-  video.hide();
+    });
+    video.hide();
+  }
 }
 
 function draw() {
@@ -177,9 +302,6 @@ function draw() {
     rect(0, 0, width, height);
     flashAlpha *= 0.5; 
   }
-  
-  const resolutionDisplay = document.getElementById('resolution-display');
-  resolutionDisplay.textContent = currentPixelDensity.toFixed(1) + 'x';
 }
 function findClosestColor(r, g, b) {
   let closestColor = PALETTE[0];

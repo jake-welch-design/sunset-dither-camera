@@ -114,3 +114,32 @@ a {
     display: flex;
   }
 }
+
+#lens-selector {
+  position: fixed;
+  bottom: 140px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  gap: 12px;
+  z-index: 1001;
+}
+
+.lens-btn {
+  background: none;
+  border: none;
+  color: #9ba5ae;
+  font-family: monospace;
+  font-size: 10px;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: color 0.2s ease;
+}
+
+.lens-btn:hover {
+  color: #dcb697;
+}
+
+.lens-btn.active {
+  color: #dcb697;
+}
