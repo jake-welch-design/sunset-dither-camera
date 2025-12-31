@@ -100,10 +100,10 @@ a {
   pointer-events: auto;
 }
 
-#flip-button:hover {
+/* #flip-button:hover {
   background: rgba(62, 88, 121, 0.8);
   box-shadow: 0 0 25px rgba(62, 88, 121, 0.6);
-}
+} */
 
 #flip-button:active {
   transform: scale(0.95);

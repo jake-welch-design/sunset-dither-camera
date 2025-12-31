@@ -118,30 +118,46 @@ async function initializeCamerasWithEnumeration() {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const videoDevices = devices.filter(device => device.kind === 'videoinput');
     
-    // Separate front and back cameras
-    const backCameras = videoDevices.filter(d => 
-      d.label.toLowerCase().includes('back') || 
-      d.label.toLowerCase().includes('rear') ||
-      d.label.toLowerCase().includes('environment')
-    );
-    const frontCameras = videoDevices.filter(d => 
-      d.label.toLowerCase().includes('front') || 
-      d.label.toLowerCase().includes('user') ||
-      d.label.toLowerCase().includes('facetime')
-    );
+    // Find specific camera types by label
+    const findCamera = (keywords) => {
+      return videoDevices.find(d => {
+        const label = d.label.toLowerCase();
+        return keywords.some(k => label.includes(k));
+      });
+    };
     
-    // Default to back cameras, use all if we can't distinguish
-    if (cameraFacingMode === 'environment' || cameraFacingMode === 'user') {
-      availableCameras = cameraFacingMode === 'environment' ? backCameras : frontCameras;
-      if (availableCameras.length === 0) {
-        availableCameras = videoDevices;
-      }
+    // Identify the 3 back lenses we care about
+    const ultraWideCamera = findCamera(['ultra wide', 'ultra-wide', '0.5x']);
+    const wideCamera = findCamera(['back camera']) || 
+                       videoDevices.find(d => {
+                         const label = d.label.toLowerCase();
+                         return label.includes('wide') && 
+                                !label.includes('ultra') && 
+                                label.includes('back');
+                       });
+    const telephotoCamera = findCamera(['telephoto', '3x']);
+    
+    // Front camera
+    const frontCamera = findCamera(['front', 'facetime', 'user']);
+    
+    // Store identified cameras
+    window.ultraWideCamera = ultraWideCamera;
+    window.wideCamera = wideCamera;
+    window.telephotoCamera = telephotoCamera;
+    window.frontCamera = frontCamera;
+    
+    // Set available cameras based on facing mode
+    if (cameraFacingMode === 'user') {
+      availableCameras = frontCamera ? [frontCamera] : [];
+    } else {
+      // Only include the 3 lenses we want
+      availableCameras = [ultraWideCamera, wideCamera, telephotoCamera].filter(Boolean);
     }
     
-    // Store all cameras for flip functionality
-    window.allVideoDevices = videoDevices;
-    window.backCameras = backCameras;
-    window.frontCameras = frontCameras;
+    // Fallback if we couldn't identify cameras
+    if (availableCameras.length === 0) {
+      availableCameras = videoDevices;
+    }
     
     // Build lens selector UI
     buildLensSelector();
@@ -172,49 +188,26 @@ function buildLensSelector() {
   const container = document.getElementById('lens-selector');
   container.innerHTML = '';
   
-  // Only show selector for back cameras with multiple lenses
-  if (cameraFacingMode !== 'environment' || availableCameras.length <= 1) {
+  // Only show selector for back cameras
+  if (cameraFacingMode !== 'environment') {
     container.style.display = 'none';
     return;
   }
   
-  // Identify cameras by type
-  let ultraWide = null;
-  let wide = null;
-  let telephoto = null;
-  
-  availableCameras.forEach((camera, index) => {
-    const label = camera.label.toLowerCase();
-    if (label.includes('ultra') || label.includes('0.5')) {
-      ultraWide = { camera, index };
-    } else if (label.includes('telephoto') || label.includes('3x') || label.includes('zoom')) {
-      telephoto = { camera, index };
-    } else if (label.includes('wide') || label.includes('back')) {
-      wide = { camera, index };
-    }
-  });
-  
-  // Fallback: assume order is Ultra Wide, Wide, Telephoto
-  if (!ultraWide && !wide && !telephoto && availableCameras.length >= 2) {
-    if (availableCameras.length === 3) {
-      ultraWide = { camera: availableCameras[0], index: 0 };
-      wide = { camera: availableCameras[1], index: 1 };
-      telephoto = { camera: availableCameras[2], index: 2 };
-    } else if (availableCameras.length === 2) {
-      wide = { camera: availableCameras[0], index: 0 };
-      telephoto = { camera: availableCameras[1], index: 1 };
-    }
-  }
+  // Use the stored camera references
+  const ultraWide = window.ultraWideCamera;
+  const wide = window.wideCamera;
+  const telephoto = window.telephotoCamera;
   
   // Build exactly 3 buttons: 0.5×, 1×, 3×
   const lensOptions = [
-    { label: '0.5×', data: ultraWide },
-    { label: '1×', data: wide },
-    { label: '3×', data: telephoto }
+    { label: '0.5', camera: ultraWide },
+    { label: '1', camera: wide },
+    { label: '3', camera: telephoto }
   ];
   
-  // Only show if we have at least 2 identified lenses
-  const availableLenses = lensOptions.filter(l => l.data !== null);
+  // Only show if we have at least 2 lenses
+  const availableLenses = lensOptions.filter(l => l.camera);
   if (availableLenses.length <= 1) {
     container.style.display = 'none';
     return;
@@ -225,20 +218,33 @@ function buildLensSelector() {
   lensOptions.forEach(lens => {
     const btn = document.createElement('button');
     btn.className = 'lens-btn';
-    if (lens.data && lens.data.index === currentCameraIndex) {
+    
+    // Check if this is the currently active camera
+    if (lens.camera && availableCameras[currentCameraIndex] && 
+        lens.camera.deviceId === availableCameras[currentCameraIndex].deviceId) {
       btn.classList.add('active');
     }
-    if (!lens.data) {
+    
+    if (!lens.camera) {
       btn.classList.add('disabled');
     }
+    
     btn.textContent = lens.label;
     
-    if (lens.data) {
-      btn.addEventListener('click', () => switchToCamera(lens.data.index));
+    if (lens.camera) {
+      btn.addEventListener('click', () => switchToCameraByDeviceId(lens.camera.deviceId));
     }
     
     container.appendChild(btn);
   });
+}
+
+function switchToCameraByDeviceId(deviceId) {
+  // Find the index in availableCameras
+  const index = availableCameras.findIndex(c => c.deviceId === deviceId);
+  if (index !== -1) {
+    switchToCamera(index);
+  }
 }
 
 function switchToCamera(index) {
@@ -262,25 +268,18 @@ function switchToCamera(index) {
   });
   video.hide();
   
-  // Update button states
-  const buttons = document.querySelectorAll('.lens-btn');
-  buttons.forEach((btn, i) => {
-    btn.classList.toggle('active', i === index);
-  });
+  // Rebuild lens selector to update active state
+  buildLensSelector();
 }
 
 function flipCamera() {
   if (cameraFacingMode === 'user') {
     cameraFacingMode = 'environment';
-    availableCameras = window.backCameras || [];
+    // Only include the 3 lenses we want
+    availableCameras = [window.ultraWideCamera, window.wideCamera, window.telephotoCamera].filter(Boolean);
   } else {
     cameraFacingMode = 'user';
-    availableCameras = window.frontCameras || [];
-  }
-  
-  // Fallback if no categorized cameras
-  if (availableCameras.length === 0) {
-    availableCameras = window.allVideoDevices || [];
+    availableCameras = window.frontCamera ? [window.frontCamera] : [];
   }
   
   currentCameraIndex = 0;
