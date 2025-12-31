@@ -15,7 +15,7 @@ let showDithered = true;
 let pixelSize = 1;
 let flashAlpha = 0;
 let currentPixelDensity = 1;
-let cameraFacingMode = 'user';
+let cameraFacingMode = 'environment';
 let availableCameras = [];
 let currentCameraIndex = 0;
 let isMobile = false;
@@ -181,7 +181,7 @@ async function initializeCamerasWithEnumeration() {
     // Start with the wide (1×) camera by default
     if (availableCameras.length > 0) {
       // Find the index of the wide camera (1×)
-      const wideIndex = availableCameras.findIndex(c => c.deviceId === wideCamera?.deviceId);
+      const wideIndex = availableCameras.findIndex(c => c.deviceId === window.wideCamera?.deviceId);
       switchToCamera(wideIndex !== -1 ? wideIndex : 0);
     } else {
       // Fallback to basic capture
