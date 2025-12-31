@@ -300,8 +300,6 @@ function flipCamera() {
     availableCameras = window.frontCamera ? [window.frontCamera] : [];
   }
   
-  currentCameraIndex = 0;
-  
   if (video && video.elt && video.elt.srcObject) {
     video.elt.srcObject.getTracks().forEach(track => track.stop());
   }
@@ -311,7 +309,14 @@ function flipCamera() {
   buildLensSelector();
   
   if (availableCameras.length > 0) {
-    switchToCamera(0);
+    // Default to wide (1×) lens when switching to back camera
+    if (cameraFacingMode === 'environment') {
+      const wideIndex = availableCameras.findIndex(c => c.deviceId === window.wideCamera?.deviceId);
+      currentCameraIndex = wideIndex !== -1 ? wideIndex : 0;
+    } else {
+      currentCameraIndex = 0;
+    }
+    switchToCamera(currentCameraIndex);
   } else {
     video = createCapture({
       audio: false,
